@@ -74,28 +74,83 @@ function actualizarBadgeFav() {
     }
 }
 
-// Agrega o elimina un constructor de favoritos y actualiza el botón y el badge
-function toggleFavorito(id) {
-    let favs = obtenerFavoritos();
-    const idx = favs.findIndex(f => f.id === id);
-    if (idx > -1) {
-        if (!confirm('\u00bfEst\u00e1s seguro de eliminar este constructor de favoritos?')) return;
-        favs.splice(idx, 1);
-    } else {
-        const c = todosLosConstructores.find(c => c.id === id);
-        if (c) favs.push(c);
-    }
-    guardarFavoritos(favs);
-    actualizarBadgeFav();
-    actualizarModalFavoritos();
+// Muestra un toast temporal en la página
+function showToast(mensaje, tipo) {
+    var toast = document.createElement('div');
+    toast.className = 'toast-fav' + (tipo === 'error' ? ' toast-fav-error' : '');
+    toast.textContent = mensaje;
+    document.body.appendChild(toast);
+    requestAnimationFrame(function() { toast.classList.add('show'); });
+    setTimeout(function() {
+        toast.classList.remove('show');
+        setTimeout(function() { toast.remove(); }, 400);
+    }, 2500);
+}
 
-    // Actualiza el estado visual del botón de favorito
+// Muestra un modal de confirmación personalizado con Aceptar y Cancelar
+function showConfirm(mensaje, onAccept) {
+    var overlay = document.createElement('div');
+    overlay.className = 'confirm-overlay';
+    overlay.innerHTML = '<div class="confirm-box">'
+        + '<p class="confirm-msg">' + mensaje + '</p>'
+        + '<div class="confirm-actions">'
+        +   '<button class="confirm-btn confirm-aceptar">Aceptar</button>'
+        +   '<button class="confirm-btn confirm-cancelar">Cancelar</button>'
+        + '</div>'
+        + '</div>';
+    document.body.appendChild(overlay);
+    requestAnimationFrame(function() { overlay.classList.add('open'); });
+    overlay.querySelector('.confirm-aceptar').addEventListener('click', function () {
+        overlay.classList.remove('open');
+        setTimeout(function () { overlay.remove(); }, 300);
+        onAccept();
+    });
+    overlay.querySelector('.confirm-cancelar').addEventListener('click', function () {
+        overlay.classList.remove('open');
+        setTimeout(function () { overlay.remove(); }, 300);
+    });
+    overlay.addEventListener('click', function (e) {
+        if (e.target === overlay) {
+            overlay.classList.remove('open');
+            setTimeout(function () { overlay.remove(); }, 300);
+        }
+    });
+}
+
+// Aplica el cambio visual del botón de favorito
+function actualizarBtnFavorito(id) {
     const btn = document.querySelector(`.btn-favorito[data-id="${id}"]`);
     if (btn) {
         btn.classList.toggle('activo');
         btn.innerHTML = esFavorito(id)
             ? '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" stroke="currentColor" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>'
             : '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>';
+    }
+}
+
+// Agrega o elimina un constructor de favoritos y actualiza el botón y el badge
+function toggleFavorito(id) {
+    let favs = obtenerFavoritos();
+    const idx = favs.findIndex(f => f.id === id);
+    if (idx > -1) {
+        showConfirm('\u00bfEst\u00e1s seguro de que quieres eliminar este constructor de favoritos?', function () {
+            let favs2 = obtenerFavoritos();
+            const idx2 = favs2.findIndex(f => f.id === id);
+            if (idx2 > -1) favs2.splice(idx2, 1);
+            guardarFavoritos(favs2);
+            actualizarBadgeFav();
+            actualizarModalFavoritos();
+            actualizarBtnFavorito(id);
+            showToast('Eliminado de favoritos', 'error');
+        });
+    } else {
+        const c = todosLosConstructores.find(c => c.id === id);
+        if (c) favs.push(c);
+        guardarFavoritos(favs);
+        actualizarBadgeFav();
+        actualizarModalFavoritos();
+        actualizarBtnFavorito(id);
+        showToast('Agregado a favoritos', 'success');
     }
 }
 
@@ -115,13 +170,26 @@ function actualizarModalFavoritos() {
 
     vacio.style.display = 'none';
     contenedor.innerHTML = favs.map(c => `
-        <div class="favorito-item">
+        <div class="favorito-item" data-fav-id="${c.id}">
             <a href="constructores.html?id=${c.id}" class="fav-link">${c.nombre}</a>
-            <button class="btn-eliminar-fav" onclick="toggleFavorito(${c.id})">&times;</button>
+            <button class="btn-eliminar-fav" data-id="${c.id}">&times;</button>
         </div>
     `).join('');
 
-    // Nota: se asigna onclick directamente para simplificar y los botones se crean dinámicamente.
+    contenedor.querySelectorAll('.btn-eliminar-fav').forEach(btn => {
+        btn.addEventListener('click', function (e) {
+            e.preventDefault();
+            e.stopPropagation();
+            var id = parseInt(this.dataset.id);
+            let favs2 = obtenerFavoritos();
+            favs2 = favs2.filter(f => f.id !== id);
+            guardarFavoritos(favs2);
+            actualizarBadgeFav();
+            actualizarBtnFavorito(id);
+            actualizarModalFavoritos();
+            showToast('Eliminado de favoritos', 'error');
+        });
+    });
 }
 
 // Obtiene el carrito de presupuestos desde localStorage

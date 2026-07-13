@@ -3,7 +3,6 @@
 (function () {
 
     const STORAGE_PREFIX = 'mom_galeria_';
-    const MAX_FOTOS = 3;
 
     // Obtiene las fotos de galería para un constructor:
     // 1) Desde localStorage (mom_galeria_<id>)
@@ -142,22 +141,37 @@
             + '<button class="modal-close" id="galeriaModalClose">&times;</button>'
             + '<h3 id="galeriaTitulo" class="galeria-titulo">Galer\u00eda de trabajos</h3>'
             + '<p id="galeriaSubtitulo" class="galeria-subtitulo"></p>'
+            + '<div id="galeriaCarousel" class="galeria-carousel" style="display:none;">'
+            +   '<button id="carouselPrev" class="galeria-carousel-btn">&lsaquo;</button>'
+            +   '<div id="carouselTrack" class="galeria-carousel-track"></div>'
+            +   '<button id="carouselNext" class="galeria-carousel-btn">&rsaquo;</button>'
+            + '</div>'
+            + '<p id="carouselCounter" class="galeria-carousel-counter" style="display:none;"></p>'
             + '<div id="galeriaUploadZona" class="galeria-upload-zona">'
-            +   '<input id="galeriaTituloInput" type="text" placeholder="Nombre del trabajo..." maxlength="60" class="galeria-upload-input">'
             +   '<label id="galeriaUploadLabel" class="galeria-upload-label">'
             +     '<svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="#c0392b" stroke-width="1.8"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>'
             +     '<span class="galeria-upload-label-text">Subir fotos de trabajos</span>'
-            +     '<span class="galeria-upload-label-hint">JPG, PNG o WebP \u00b7 M\u00e1x. 3 im\u00e1genes</span>'
+            +     '<span class="galeria-upload-label-hint">JPG, PNG o WebP \u00b7 Se comprimen autom\u00e1ticamente</span>'
             +     '<input id="galeriaFileInput" type="file" accept="image/*" multiple style="display:none;">'
             +   '</label>'
+            +   '<div id="galeriaNombreForm" class="galeria-nombre-form" style="display:none;">'
+            +     '<p id="galeriaNombreArchivos" class="galeria-nombre-archivos"></p>'
+            +     '<input id="galeriaTituloInput" type="text" placeholder="Nombre del trabajo (opcional)" maxlength="60" class="galeria-upload-input">'
+            +     '<div class="galeria-nombre-btns">'
+            +       '<button id="galeriaBtnSinNombre" type="button" class="galeria-btn-sinnombre">Sin nombre</button>'
+            +       '<button id="galeriaBtnConNombre" type="button" class="galeria-btn-konnombre">Guardar con nombre</button>'
+            +     '</div>'
+            +   '</div>'
             +   '<p id="galeriaUploadError" class="galeria-upload-error"></p>'
             + '</div>'
-            + '<div id="galeriaGrid" class="galeria-grid"></div>'
             + '<p id="galeriaVacia" class="galeria-vacia">A\u00fan no hay fotos en esta galer\u00eda.</p>'
             + '<div id="galeriaLightbox" class="galeria-lightbox">'
+            +   '<button id="galeriaLightboxPrev" class="galeria-carousel-btn" style="position:absolute;left:20px;top:50%;transform:translateY(-50%);">&lsaquo;</button>'
             +   '<button id="galeriaLightboxClose" class="galeria-lightbox-close">&times;</button>'
             +   '<img id="galeriaLightboxImg" src="" alt="" class="galeria-lightbox-img">'
             +   '<p id="galeriaLightboxCaption" class="galeria-lightbox-caption"></p>'
+            +   '<p id="galeriaLightboxCounter" class="galeria-carousel-counter" style="color:#ccc;"></p>'
+            +   '<button id="galeriaLightboxNext" class="galeria-carousel-btn" style="position:absolute;right:20px;top:50%;transform:translateY(-50%);">&rsaquo;</button>'
             + '</div>'
             + '</div>';
         document.body.appendChild(overlay);
@@ -169,10 +183,90 @@
         document.getElementById('galeriaLightbox').addEventListener('click', function (e) {
             if (e.target === this) this.classList.remove('open');
         });
-        document.getElementById('galeriaFileInput').addEventListener('change', manejarArchivos);
+        document.getElementById('galeriaFileInput').addEventListener('change', mostrarFormNombre);
+
+        document.getElementById('galeriaBtnSinNombre').addEventListener('click', function () {
+            subirFotos('');
+        });
+
+        document.getElementById('galeriaBtnConNombre').addEventListener('click', function () {
+            var nombre = document.getElementById('galeriaTituloInput').value.trim();
+            subirFotos(nombre);
+        });
+
+        // Carousel navigation
+        document.getElementById('carouselPrev').addEventListener('click', function () {
+            var track = document.getElementById('carouselTrack');
+            track.scrollBy({ left: -260, behavior: 'smooth' });
+        });
+        document.getElementById('carouselNext').addEventListener('click', function () {
+            var track = document.getElementById('carouselTrack');
+            track.scrollBy({ left: 260, behavior: 'smooth' });
+        });
+
+        // Touch swipe for carousel
+        var carouselEl = document.getElementById('galeriaCarousel');
+        var touchStartX = 0;
+        carouselEl.addEventListener('touchstart', function (e) {
+            touchStartX = e.changedTouches[0].screenX;
+        }, { passive: true });
+        carouselEl.addEventListener('touchend', function (e) {
+            var diff = touchStartX - e.changedTouches[0].screenX;
+            if (Math.abs(diff) < 40) return;
+            var track = document.getElementById('carouselTrack');
+            track.scrollBy({ left: diff > 0 ? 260 : -260, behavior: 'smooth' });
+        }, { passive: true });
+
+        // Lightbox navigation
+        document.getElementById('galeriaLightboxPrev').addEventListener('click', function (e) {
+            e.stopPropagation();
+            if (fotosActuales.length < 2) return;
+            lightboxIdx = (lightboxIdx - 1 + fotosActuales.length) % fotosActuales.length;
+            actualizarLightbox();
+        });
+        document.getElementById('galeriaLightboxNext').addEventListener('click', function (e) {
+            e.stopPropagation();
+            if (fotosActuales.length < 2) return;
+            lightboxIdx = (lightboxIdx + 1) % fotosActuales.length;
+            actualizarLightbox();
+        });
+
+        // Keyboard navigation for lightbox
+        document.addEventListener('keydown', function (e) {
+            var lb = document.getElementById('galeriaLightbox');
+            if (!lb || !lb.classList.contains('open')) return;
+            if (e.key === 'ArrowLeft') {
+                lightboxIdx = (lightboxIdx - 1 + fotosActuales.length) % fotosActuales.length;
+                actualizarLightbox();
+            } else if (e.key === 'ArrowRight') {
+                lightboxIdx = (lightboxIdx + 1) % fotosActuales.length;
+                actualizarLightbox();
+            } else if (e.key === 'Escape') {
+                lb.classList.remove('open');
+            }
+        });
+
+        // Touch swipe for lightbox
+        var lightboxEl = document.getElementById('galeriaLightbox');
+        var lbTouchStart = 0;
+        lightboxEl.addEventListener('touchstart', function (e) {
+            lbTouchStart = e.changedTouches[0].screenX;
+        }, { passive: true });
+        lightboxEl.addEventListener('touchend', function (e) {
+            var diff = lbTouchStart - e.changedTouches[0].screenX;
+            if (Math.abs(diff) < 40) return;
+            if (diff > 0) {
+                lightboxIdx = (lightboxIdx + 1) % fotosActuales.length;
+            } else {
+                lightboxIdx = (lightboxIdx - 1 + fotosActuales.length) % fotosActuales.length;
+            }
+            actualizarLightbox();
+        }, { passive: true });
     }
 
     var idActivo = null;
+    var fotosActuales = [];
+    var lightboxIdx = 0;
 
     function abrirGaleriaModal(constructorId, nombre) {
         crearModal();
@@ -193,38 +287,38 @@
 
     function renderGrid(constructorId) {
         var fotos = obtenerGaleria(constructorId);
-        var grid = document.getElementById('galeriaGrid');
+        fotosActuales = fotos;
+        var carousel = document.getElementById('galeriaCarousel');
+        var track = document.getElementById('carouselTrack');
+        var counter = document.getElementById('carouselCounter');
         var vacia = document.getElementById('galeriaVacia');
         var esDueno = esConstructorDueno(constructorId);
-        grid.innerHTML = '';
-        if (fotos.length === 0) { vacia.style.display = 'block'; return; }
+
+        if (fotos.length === 0) {
+            carousel.style.display = 'none';
+            counter.style.display = 'none';
+            vacia.style.display = 'block';
+            return;
+        }
+
         vacia.style.display = 'none';
+        carousel.style.display = 'flex';
+        counter.style.display = 'block';
+        track.innerHTML = '';
+
         fotos.forEach(function (foto, idx) {
-            var wrapper = document.createElement('div');
-            wrapper.className = 'galeria-img-wrapper';
+            var slide = document.createElement('div');
+            slide.className = 'galeria-carousel-slide';
+
             var img = document.createElement('img');
             img.src = foto.src;
             img.alt = foto.caption || '';
             img.loading = 'lazy';
-            img.className = 'galeria-img';
-            img.addEventListener('click', function () { abrirLightbox(foto.src, foto.caption); });
-            wrapper.appendChild(img);
-
-            var likeBtn = document.createElement('button');
-            likeBtn.className = 'galeria-like-btn';
-            likeBtn.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="white" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>';
-            likeBtn.title = 'Me gusta';
-            likeBtn.addEventListener('click', function (e) {
-                e.stopPropagation();
-                var liked = likeBtn.dataset.liked === '1';
-                liked = !liked;
-                likeBtn.dataset.liked = liked ? '1' : '0';
-                likeBtn.innerHTML = liked
-                    ? '<svg viewBox="0 0 24 24" width="16" height="16" fill="#e74c3c" stroke="#e74c3c" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>'
-                    : '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="white" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>';
-                likeBtn.classList.toggle('liked', liked);
+            img.addEventListener('click', function () {
+                lightboxIdx = idx;
+                abrirLightbox(foto.src, foto.caption);
             });
-            wrapper.appendChild(likeBtn);
+            slide.appendChild(img);
 
             if (esDueno) {
                 var btnDel = document.createElement('button');
@@ -233,85 +327,136 @@
                 (function (i) {
                     btnDel.addEventListener('click', function (e) {
                         e.stopPropagation();
-                        if (!confirm('\u00bfEliminar esta foto?')) return;
-                        var f = obtenerGaleria(constructorId);
-                        f.splice(i, 1);
-                        guardarGaleria(constructorId, f);
-                        renderGrid(constructorId);
+                        showConfirm('\u00bfEliminar esta foto de la galer\u00eda?', function () {
+                            var f = obtenerGaleria(constructorId);
+                            f.splice(i, 1);
+                            guardarGaleria(constructorId, f);
+                            renderGrid(constructorId);
+                        });
                     });
                 })(idx);
-                wrapper.appendChild(btnDel);
+                slide.appendChild(btnDel);
             }
+
             if (foto.caption) {
                 var cap = document.createElement('p');
                 cap.textContent = foto.caption;
                 cap.className = 'galeria-caption';
-                wrapper.appendChild(cap);
+                slide.appendChild(cap);
             }
-            grid.appendChild(wrapper);
+
+            track.appendChild(slide);
         });
+
+        track.scrollLeft = 0;
+        counter.textContent = fotos.length + ' foto' + (fotos.length !== 1 ? 's' : '');
+    }
+
+    function actualizarLightbox() {
+        var foto = fotosActuales[lightboxIdx];
+        if (!foto) return;
+        document.getElementById('galeriaLightboxImg').src = foto.src;
+        document.getElementById('galeriaLightboxCaption').textContent = foto.caption || '';
+        var counterLb = document.getElementById('galeriaLightboxCounter');
+        if (counterLb) counterLb.textContent = (lightboxIdx + 1) + ' / ' + fotosActuales.length;
     }
 
     function abrirLightbox(src, caption) {
         document.getElementById('galeriaLightboxImg').src = src;
         document.getElementById('galeriaLightboxCaption').textContent = caption || '';
+        var counterLb = document.getElementById('galeriaLightboxCounter');
+        if (counterLb) counterLb.textContent = (lightboxIdx + 1) + ' / ' + fotosActuales.length;
         var lb = document.getElementById('galeriaLightbox');
         lb.classList.add('open');
     }
 
-    function manejarArchivos(e) {
-        var errorEl = document.getElementById('galeriaUploadError');
-        errorEl.style.display = 'none';
-        var tituloInput = document.getElementById('galeriaTituloInput');
-        var titulo = tituloInput ? tituloInput.value.trim() : '';
+    var archivosPendientes = [];
+
+    function mostrarFormNombre(e) {
         var archivos = Array.from(e.target.files);
         if (!archivos.length) return;
-        var actuales = obtenerGaleria(idActivo);
-        if (actuales.length >= MAX_FOTOS) {
-            errorEl.textContent = 'Ya tienes ' + MAX_FOTOS + ' im\u00e1genes. Elimina alguna para subir otra.';
-            errorEl.style.display = 'block';
-            e.target.value = '';
-            return;
-        }
-        var cupo = MAX_FOTOS - actuales.length;
-        if (archivos.length > cupo) {
-            errorEl.textContent = 'Solo puedes subir ' + cupo + ' imagen(es) m\u00e1s (m\u00e1ximo ' + MAX_FOTOS + ').';
-            errorEl.style.display = 'block';
-            archivos = archivos.slice(0, cupo);
-        }
+        archivosPendientes = archivos;
+        var form = document.getElementById('galeriaNombreForm');
+        var label = document.getElementById('galeriaUploadLabel');
+        var nombreArchivos = document.getElementById('galeriaNombreArchivos');
+        var tituloInput = document.getElementById('galeriaTituloInput');
+        tituloInput.value = '';
+        nombreArchivos.textContent = archivos.length === 1
+            ? '1 archivo seleccionado'
+            : archivos.length + ' archivos seleccionados';
+        label.style.display = 'none';
+        form.style.display = 'block';
+        document.getElementById('galeriaUploadError').style.display = 'none';
+    }
+
+    function subirFotos(nombre) {
+        var archivos = archivosPendientes;
+        if (!archivos.length) return;
+        var errorEl = document.getElementById('galeriaUploadError');
+        errorEl.style.display = 'none';
         var procesados = 0, errores = [];
+
         archivos.forEach(function (archivo) {
             if (!archivo.type.startsWith('image/')) {
                 errores.push('"' + archivo.name + '" no es imagen.');
                 if (++procesados === archivos.length) finalizar(errores);
                 return;
             }
-            if (archivo.size > 5 * 1024 * 1024) {
-                errores.push('"' + archivo.name + '" supera 5 MB.');
+            comprimirImagen(archivo, 1200, 0.85).then(function (dataUrl) {
+                try {
+                    var fotos = obtenerGaleria(idActivo);
+                    fotos.push({ src: dataUrl, caption: nombre, fecha: new Date().toLocaleDateString('es-CR') });
+                    guardarGaleria(idActivo, fotos);
+                } catch (err) {
+                    if (err.name === 'QuotaExceededError' || err.code === 22) {
+                        errores.push('Sin espacio. Elimina fotos anteriores para subir nuevas.');
+                    } else {
+                        errores.push('Error guardando "' + archivo.name + '".');
+                    }
+                }
                 if (++procesados === archivos.length) finalizar(errores);
-                return;
-            }
+            }).catch(function () {
+                errores.push('Error procesando "' + archivo.name + '".');
+                if (++procesados === archivos.length) finalizar(errores);
+            });
+        });
+        archivosPendientes = [];
+    }
+
+    function comprimirImagen(archivo, maxAncho, calidad) {
+        return new Promise(function (resolve, reject) {
             var reader = new FileReader();
             reader.onload = function (ev) {
-                var fotos = obtenerGaleria(idActivo);
-                var captionFinal = titulo || archivo.name.replace(/\.[^.]+$/, '');
-                fotos.push({ src: ev.target.result, caption: captionFinal, fecha: new Date().toLocaleDateString('es-CR') });
-                guardarGaleria(idActivo, fotos);
-                if (++procesados === archivos.length) finalizar(errores);
+                var img = new Image();
+                img.onload = function () {
+                    var ancho = img.width;
+                    var alto = img.height;
+                    if (ancho > maxAncho) {
+                        alto = Math.round(alto * maxAncho / ancho);
+                        ancho = maxAncho;
+                    }
+                    var canvas = document.createElement('canvas');
+                    canvas.width = ancho;
+                    canvas.height = alto;
+                    canvas.getContext('2d').drawImage(img, 0, 0, ancho, alto);
+                    resolve(canvas.toDataURL('image/jpeg', calidad));
+                };
+                img.onerror = reject;
+                img.src = ev.target.result;
             };
-            reader.onerror = function () {
-                errores.push('Error leyendo "' + archivo.name + '".');
-                if (++procesados === archivos.length) finalizar(errores);
-            };
+            reader.onerror = reject;
             reader.readAsDataURL(archivo);
         });
-        e.target.value = '';
     }
 
     function finalizar(errores) {
         renderGrid(idActivo);
-        var tituloInput = document.getElementById('galeriaTituloInput');
-        if (tituloInput) tituloInput.value = '';
+        var form = document.getElementById('galeriaNombreForm');
+        var label = document.getElementById('galeriaUploadLabel');
+        var fileInput = document.getElementById('galeriaFileInput');
+        if (form) form.style.display = 'none';
+        if (label) label.style.display = '';
+        if (fileInput) fileInput.value = '';
         if (errores.length) {
             var el = document.getElementById('galeriaUploadError');
             el.textContent = errores.join(' \u00b7 ');

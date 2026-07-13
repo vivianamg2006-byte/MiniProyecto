@@ -483,15 +483,22 @@
                 </div>
 
                 <div class="tarjeta-galeria-section" id="tarjetaGaleriaSection">
-                    <h2>Galería de trabajos <span class="obligatorio">(Obligatorio - 3 imágenes)</span></h2>
+                    <h2>Galería de trabajos <span class="obligatorio">(Obligatorio - mínimo 1 imagen)</span></h2>
                     <div class="tarjeta-galeria-upload" id="tarjetaGaleriaUpload">
-                        <input id="tarjetaGaleriaTituloInput" type="text" placeholder="Título del trabajo (opcional)..." maxlength="60" class="tarjeta-galeria-titulo-input">
                         <label id="tarjetaGaleriaLabel" class="tarjeta-galeria-label">
                             <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="#c0392b" stroke-width="1.8"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
                             <span class="tarjeta-galeria-label-text">Subir fotos de trabajos realizados</span>
-                            <span class="tarjeta-galeria-label-hint">Debes subir exactamente 3 imágenes · JPG, PNG</span>
+                            <span class="tarjeta-galeria-label-hint">Sube todas las que quieras · JPG, PNG · Se comprimen autom\u00e1ticamente</span>
                             <input id="tarjetaGaleriaInput" type="file" accept="image/*" multiple style="display:none;">
                         </label>
+                        <div id="tarjetaGaleriaNombreForm" class="galeria-nombre-form" style="display:none;">
+                            <p id="tarjetaGaleriaNombreArchivos" class="galeria-nombre-archivos"></p>
+                            <input id="tarjetaGaleriaTituloInput" type="text" placeholder="Nombre del trabajo (opcional)" maxlength="60" class="galeria-upload-input">
+                            <div class="galeria-nombre-btns">
+                                <button id="tarjetaBtnSinNombre" type="button" class="galeria-btn-sinnombre">Sin nombre</button>
+                                <button id="tarjetaBtnConNombre" type="button" class="galeria-btn-konnombre">Guardar con nombre</button>
+                            </div>
+                        </div>
                         <p id="tarjetaGaleriaError" class="tarjeta-galeria-error"></p>
                     </div>
                     <div id="tarjetaGaleriaGrid" class="tarjeta-galeria-grid"></div>
@@ -843,8 +850,8 @@
             var fotosGuardadas = [];
             try { fotosGuardadas = JSON.parse(localStorage.getItem('mom_galeria_temp') || '[]'); } catch {}
 
-            if (fotosGuardadas.length < 3) {
-                mostrarToast('Debes subir exactamente 3 imágenes de galería (llevas ' + fotosGuardadas.length + ').', true);
+            if (fotosGuardadas.length < 1) {
+                mostrarToast('Debes subir al menos 1 imagen de galer\u00eda.', true);
                 return;
             }
 
@@ -967,12 +974,13 @@
             (function(i) {
                 btnDel.addEventListener('click', function(e) {
                     e.stopPropagation();
-                    if (!confirm('\u00bfEliminar esta foto?')) return;
-                    var f = JSON.parse(localStorage.getItem('mom_galeria_temp') || '[]');
-                    f.splice(i, 1);
-                    localStorage.setItem('mom_galeria_temp', JSON.stringify(f));
-                    renderizarGaleriaTemp();
-                    actualizarContadorGaleria();
+                    showConfirm('\u00bfEliminar esta foto?', function() {
+                        var f = JSON.parse(localStorage.getItem('mom_galeria_temp') || '[]');
+                        f.splice(i, 1);
+                        localStorage.setItem('mom_galeria_temp', JSON.stringify(f));
+                        renderizarGaleriaTemp();
+                        actualizarContadorGaleria();
+                    });
                 });
             })(idx);
             wrapper.appendChild(btnDel);
@@ -986,64 +994,117 @@
         try { fotos = JSON.parse(localStorage.getItem('mom_galeria_temp') || '[]'); } catch {}
         var errorEl = document.getElementById('tarjetaGaleriaError');
         if (errorEl) {
-            if (fotos.length < 3) {
-                errorEl.textContent = 'Faltan ' + (3 - fotos.length) + ' imagen(es) por subir (m\u00ednimo 3).';
+            if (fotos.length === 0) {
+                errorEl.textContent = 'A\u00fan no has subido fotos.';
                 errorEl.style.display = 'block';
                 errorEl.classList.remove('success');
             } else {
-                errorEl.textContent = '\u2713 3 im\u00e1genes listas';
+                errorEl.textContent = '\u2713 ' + fotos.length + ' imagen(es) listas';
                 errorEl.style.display = 'block';
                 errorEl.classList.add('success');
             }
         }
     }
 
+    var archivosPendientesTarjeta = [];
+
     function configurarGaleriaInput() {
         var inputGaleria = document.getElementById('tarjetaGaleriaInput');
         if (!inputGaleria) return;
+
         inputGaleria.addEventListener('change', function(e) {
-            var errorEl = document.getElementById('tarjetaGaleriaError');
-            if (errorEl) errorEl.style.display = 'none';
-            var tituloInput = document.getElementById('tarjetaGaleriaTituloInput');
-            var titulo = tituloInput ? tituloInput.value.trim() : '';
             var archivos = Array.from(e.target.files);
             if (!archivos.length) return;
-            var actuales = [];
-            try { actuales = JSON.parse(localStorage.getItem('mom_galeria_temp') || '[]'); } catch {}
-            var MAX = 3;
-            if (actuales.length >= MAX) {
-                if (errorEl) {
-                    errorEl.textContent = 'Ya tienes ' + MAX + ' im\u00e1genes. Elimina alguna para subir otra.';
-                    errorEl.style.display = 'block';
-                }
-                e.target.value = '';
+            archivosPendientesTarjeta = archivos;
+            var form = document.getElementById('tarjetaGaleriaNombreForm');
+            var label = document.getElementById('tarjetaGaleriaLabel');
+            var nombreArchivos = document.getElementById('tarjetaGaleriaNombreArchivos');
+            var tituloInput = document.getElementById('tarjetaGaleriaTituloInput');
+            tituloInput.value = '';
+            nombreArchivos.textContent = archivos.length === 1
+                ? '1 archivo seleccionado'
+                : archivos.length + ' archivos seleccionados';
+            label.style.display = 'none';
+            form.style.display = 'block';
+            var errorEl = document.getElementById('tarjetaGaleriaError');
+            if (errorEl) errorEl.style.display = 'none';
+        });
+
+        document.getElementById('tarjetaBtnSinNombre').addEventListener('click', function() {
+            subirFotosTarjeta('');
+        });
+
+        document.getElementById('tarjetaBtnConNombre').addEventListener('click', function() {
+            var nombre = document.getElementById('tarjetaGaleriaTituloInput').value.trim();
+            subirFotosTarjeta(nombre);
+        });
+    }
+
+    function subirFotosTarjeta(nombre) {
+        var archivos = archivosPendientesTarjeta;
+        if (!archivos.length) return;
+        var errorEl = document.getElementById('tarjetaGaleriaError');
+        if (errorEl) errorEl.style.display = 'none';
+        var procesados = 0;
+
+        archivos.forEach(function(archivo) {
+            if (!archivo.type.startsWith('image/')) {
+                if (++procesados === archivos.length) finalizarTarjeta();
                 return;
             }
-            var cupo = MAX - actuales.length;
-            if (archivos.length > cupo) {
-                if (errorEl) {
-                    errorEl.textContent = 'Solo puedes subir ' + cupo + ' imagen(es) m\u00e1s (m\u00e1ximo ' + MAX + ').';
-                    errorEl.style.display = 'block';
-                }
-                archivos = archivos.slice(0, cupo);
-            }
-            var procesados = 0;
-            archivos.forEach(function(archivo) {
-                if (!archivo.type.startsWith('image/')) {
-                    if (++procesados === archivos.length) { e.target.value = ''; renderizarGaleriaTemp(); }
-                    return;
-                }
-                var reader = new FileReader();
-                reader.onload = function(ev) {
-                    var f = [];
-                    try { f = JSON.parse(localStorage.getItem('mom_galeria_temp') || '[]'); } catch {}
-                    var captionFinal = titulo || archivo.name.replace(/\.[^.]+$/, '');
-                    f.push({ src: ev.target.result, caption: captionFinal, fecha: new Date().toLocaleDateString('es-CR') });
+            comprimirImagenTarjeta(archivo, 1200, 0.85).then(function(dataUrl) {
+                var f = [];
+                try { f = JSON.parse(localStorage.getItem('mom_galeria_temp') || '[]'); } catch {}
+                f.push({ src: dataUrl, caption: nombre, fecha: new Date().toLocaleDateString('es-CR') });
+                try {
                     localStorage.setItem('mom_galeria_temp', JSON.stringify(f));
-                    if (++procesados === archivos.length) { e.target.value = ''; if (tituloInput) tituloInput.value = ''; renderizarGaleriaTemp(); }
-                };
-                reader.readAsDataURL(archivo);
+                } catch (err) {
+                    if (errorEl) {
+                        errorEl.textContent = 'Sin espacio. Elimina fotos anteriores para subir nuevas.';
+                        errorEl.style.display = 'block';
+                    }
+                }
+                if (++procesados === archivos.length) finalizarTarjeta();
+            }).catch(function() {
+                if (++procesados === archivos.length) finalizarTarjeta();
             });
+        });
+        archivosPendientesTarjeta = [];
+    }
+
+    function finalizarTarjeta() {
+        var form = document.getElementById('tarjetaGaleriaNombreForm');
+        var label = document.getElementById('tarjetaGaleriaLabel');
+        var fileInput = document.getElementById('tarjetaGaleriaInput');
+        if (form) form.style.display = 'none';
+        if (label) label.style.display = '';
+        if (fileInput) fileInput.value = '';
+        renderizarGaleriaTemp();
+    }
+
+    function comprimirImagenTarjeta(archivo, maxAncho, calidad) {
+        return new Promise(function (resolve, reject) {
+            var reader = new FileReader();
+            reader.onload = function (ev) {
+                var img = new Image();
+                img.onload = function () {
+                    var ancho = img.width;
+                    var alto = img.height;
+                    if (ancho > maxAncho) {
+                        alto = Math.round(alto * maxAncho / ancho);
+                        ancho = maxAncho;
+                    }
+                    var canvas = document.createElement('canvas');
+                    canvas.width = ancho;
+                    canvas.height = alto;
+                    canvas.getContext('2d').drawImage(img, 0, 0, ancho, alto);
+                    resolve(canvas.toDataURL('image/jpeg', calidad));
+                };
+                img.onerror = reject;
+                img.src = ev.target.result;
+            };
+            reader.onerror = reject;
+            reader.readAsDataURL(archivo);
         });
     }
 
